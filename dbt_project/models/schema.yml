@@ -1,0 +1,61 @@
+version: 2
+
+sources:
+  - name: raw
+    database: NYC_TAXI
+    schema: RAW
+    tables:
+      - name: taxi_trips_raw
+        description: "Raw NYC Yellow Taxi trip records loaded from TLC public dataset"
+        freshness:
+          warn_after: {count: 24, period: hour}
+          error_after: {count: 48, period: hour}
+        loaded_at_field: _LOADED_AT
+        columns:
+          - name: PICKUP_DATETIME
+            description: "Trip pickup timestamp"
+            tests:
+              - not_null
+          - name: DROPOFF_DATETIME
+            description: "Trip dropoff timestamp"
+            tests:
+              - not_null
+          - name: FARE_AMOUNT
+            description: "Metered fare amount in USD"
+          - name: TOTAL_AMOUNT
+            description: "Total charged to passenger"
+
+models:
+  - name: stg_taxi_trips
+    description: "Cleaned and typed staging layer. Invalid records removed."
+    columns:
+      - name: pickup_datetime
+        tests: [not_null]
+      - name: dropoff_datetime
+        tests: [not_null]
+      - name: trip_distance
+        tests: [not_null]
+      - name: payment_type
+        tests:
+          - accepted_values:
+              values: [1, 2, 3, 4]
+
+  - name: int_trips_enriched
+    description: "Enriched trips with duration, fare efficiency, time buckets, airport flags"
+    columns:
+      - name: trip_duration_minutes
+        tests: [not_null]
+      - name: time_of_day
+        tests:
+          - accepted_values:
+              values: ['Morning', 'Afternoon', 'Evening', 'Night']
+
+  - name: mart_trip_summary
+    description: "Daily KPI aggregations per pickup zone. Incremental — merges on pickup_date + location."
+    columns:
+      - name: pickup_date
+        tests: [not_null]
+      - name: pickup_location_id
+        tests: [not_null]
+      - name: total_trips
+        tests: [not_null]
